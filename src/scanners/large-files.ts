@@ -1,17 +1,34 @@
-import { BaseScanner } from './base-scanner.js';
-import { CATEGORIES, type ScanResult, type ScannerOptions, type CleanableItem } from '../types.js';
-import { PATHS, exists, SIZE_THRESHOLDS } from '../utils/index.js';
-import { readdir, stat } from 'fs/promises';
-import { join } from 'path';
+import { BaseScanner } from "./base-scanner.js";
+import {
+  CATEGORIES,
+  type ScanResult,
+  type ScannerOptions,
+  type CleanableItem,
+} from "../types.js";
+import { PATHS, exists, SIZE_THRESHOLDS } from "../utils/index.js";
+import { loadConfig } from "../utils/config.js";
+import { expandSearchPaths } from "../utils/paths.js";
+import { readdir, stat } from "fs/promises";
+import { join } from "path";
 
 export class LargeFilesScanner extends BaseScanner {
-  category = CATEGORIES['large-files'];
+  category = CATEGORIES["large-files"];
 
   async scan(options?: ScannerOptions): Promise<ScanResult> {
     const minSize = options?.minSize ?? SIZE_THRESHOLDS.LARGE_FILE;
     const items: CleanableItem[] = [];
 
-    const searchPaths = [PATHS.downloads, PATHS.documents];
+    const baseSearchPaths = [PATHS.downloads, PATHS.documents];
+
+    // Carrega configuração para verificar se deve incluir discos externos
+    const config = await loadConfig();
+    const includeExternalVolumes = config.includeExternalVolumes ?? false;
+
+    // Expande os caminhos de busca incluindo discos externos se configurado
+    const searchPaths = await expandSearchPaths(
+      baseSearchPaths,
+      includeExternalVolumes
+    );
 
     for (const searchPath of searchPaths) {
       if (await exists(searchPath)) {
@@ -39,7 +56,7 @@ export class LargeFilesScanner extends BaseScanner {
       const entries = await readdir(dirPath, { withFileTypes: true });
 
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
+        if (entry.name.startsWith(".")) continue;
 
         const fullPath = join(dirPath, entry.name);
 
@@ -56,7 +73,12 @@ export class LargeFilesScanner extends BaseScanner {
               });
             }
           } else if (entry.isDirectory()) {
-            const subItems = await this.findLargeFiles(fullPath, minSize, maxDepth, currentDepth + 1);
+            const subItems = await this.findLargeFiles(
+              fullPath,
+              minSize,
+              maxDepth,
+              currentDepth + 1
+            );
             items.push(...subItems);
           }
         } catch {
@@ -70,7 +92,3 @@ export class LargeFilesScanner extends BaseScanner {
     return items;
   }
 }
-
-
-
-

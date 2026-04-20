@@ -4,6 +4,7 @@ import checkbox from '@inquirer/checkbox';
 import type { CategoryId, CleanSummary, CleanableItem, ScanResult, SafetyLevel } from '../types.js';
 import { runAllScans, getScanner, getAllScanners } from '../scanners/index.js';
 import { formatSize, createScanProgress, createCleanProgress } from '../utils/index.js';
+import { groupScanResultsByVolume } from '../utils/paths.js';
 
 const SAFETY_ICONS: Record<SafetyLevel, string> = {
   safe: chalk.green('●'),
@@ -38,6 +39,9 @@ export async function interactiveCommand(options: InteractiveOptions = {}): Prom
   });
 
   scanProgress?.finish();
+
+  // Exibe espaço liberável por volume
+  displayCleanableSpaceByVolume(summary.results);
 
   if (summary.totalSize === 0) {
     console.log(chalk.green('✓ Your Mac is already clean! Nothing to remove.\n'));
@@ -225,6 +229,34 @@ function printCleanResults(summary: CleanSummary): void {
     console.log(chalk.red(`   Errors: ${summary.totalErrors}`));
   }
 
+  console.log();
+}
+
+/**
+ * Exibe o espaço que pode ser liberado agrupado por volume
+ */
+function displayCleanableSpaceByVolume(results: ScanResult[]): void {
+  const volumeMap = groupScanResultsByVolume(results);
+
+  if (volumeMap.size === 0) {
+    return;
+  }
+
+  // Ordena por tamanho (maior primeiro)
+  const volumes = Array.from(volumeMap.values()).sort((a, b) => b.totalSize - a.totalSize);
+
+  console.log();
+  console.log(chalk.bold.cyan('💾 Espaço Liberável por Volume'));
+  console.log(chalk.dim('─'.repeat(70)));
+
+  for (const volume of volumes) {
+    const sizeFormatted = formatSize(volume.totalSize);
+    console.log(
+      `  ${chalk.bold(volume.volumeName.padEnd(20))} ${chalk.green(sizeFormatted.padStart(12))} ${chalk.dim(`(${volume.itemCount} itens)`)}`
+    );
+  }
+
+  console.log(chalk.dim('─'.repeat(70)));
   console.log();
 }
 

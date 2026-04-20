@@ -1,14 +1,21 @@
-import { BaseScanner } from './base-scanner.js';
-import { CATEGORIES, type ScanResult, type ScannerOptions, type CleanableItem } from '../types.js';
-import { exists, getFileHash } from '../utils/index.js';
-import { readdir, stat } from 'fs/promises';
-import { join } from 'path';
-import { homedir } from 'os';
+import { BaseScanner } from "./base-scanner.js";
+import {
+  CATEGORIES,
+  type ScanResult,
+  type ScannerOptions,
+  type CleanableItem,
+} from "../types.js";
+import { exists, getFileHash } from "../utils/index.js";
+import { loadConfig } from "../utils/config.js";
+import { expandSearchPaths } from "../utils/paths.js";
+import { readdir, stat } from "fs/promises";
+import { join } from "path";
+import { homedir } from "os";
 
 const DEFAULT_SEARCH_PATHS = [
-  join(homedir(), 'Downloads'),
-  join(homedir(), 'Documents'),
-  join(homedir(), 'Desktop'),
+  join(homedir(), "Downloads"),
+  join(homedir(), "Documents"),
+  join(homedir(), "Desktop"),
 ];
 
 const MIN_FILE_SIZE = 1024 * 1024;
@@ -21,13 +28,23 @@ interface FileInfo {
 }
 
 export class DuplicatesScanner extends BaseScanner {
-  category = CATEGORIES['duplicates'];
+  category = CATEGORIES["duplicates"];
 
   async scan(options?: ScannerOptions): Promise<ScanResult> {
     const minSize = options?.minSize ?? MIN_FILE_SIZE;
     const filesBySize = new Map<number, FileInfo[]>();
 
-    for (const searchPath of DEFAULT_SEARCH_PATHS) {
+    // Carrega configuração para verificar se deve incluir discos externos
+    const config = await loadConfig();
+    const includeExternalVolumes = config.includeExternalVolumes ?? false;
+
+    // Expande os caminhos de busca incluindo discos externos se configurado
+    const searchPaths = await expandSearchPaths(
+      DEFAULT_SEARCH_PATHS,
+      includeExternalVolumes
+    );
+
+    for (const searchPath of searchPaths) {
       if (await exists(searchPath)) {
         await this.collectFiles(searchPath, filesBySize, minSize, MAX_DEPTH);
       }
@@ -52,7 +69,7 @@ export class DuplicatesScanner extends BaseScanner {
       const entries = await readdir(dir, { withFileTypes: true });
 
       for (const entry of entries) {
-        if (entry.name.startsWith('.')) continue;
+        if (entry.name.startsWith(".")) continue;
 
         const fullPath = join(dir, entry.name);
 
@@ -69,7 +86,13 @@ export class DuplicatesScanner extends BaseScanner {
               filesBySize.set(stats.size, files);
             }
           } else if (entry.isDirectory()) {
-            await this.collectFiles(fullPath, filesBySize, minSize, maxDepth, currentDepth + 1);
+            await this.collectFiles(
+              fullPath,
+              filesBySize,
+              minSize,
+              maxDepth,
+              currentDepth + 1
+            );
           }
         } catch {
           continue;
@@ -111,7 +134,9 @@ export class DuplicatesScanner extends BaseScanner {
     return duplicates;
   }
 
-  private convertToCleanableItems(duplicates: Map<string, FileInfo[]>): CleanableItem[] {
+  private convertToCleanableItems(
+    duplicates: Map<string, FileInfo[]>
+  ): CleanableItem[] {
     const items: CleanableItem[] = [];
 
     for (const [, files] of duplicates) {
@@ -123,7 +148,9 @@ export class DuplicatesScanner extends BaseScanner {
         items.push({
           path: file.path,
           size: file.size,
-          name: `${this.getFileName(file.path)} (dup of ${this.getFileName(newest.path)})`,
+          name: `${this.getFileName(file.path)} (dup of ${this.getFileName(
+            newest.path
+          )})`,
           isDirectory: false,
           modifiedAt: file.modifiedAt,
         });
@@ -136,8 +163,7 @@ export class DuplicatesScanner extends BaseScanner {
   }
 
   private getFileName(path: string): string {
-    const parts = path.split('/');
+    const parts = path.split("/");
     return parts[parts.length - 1] || path;
   }
 }
-

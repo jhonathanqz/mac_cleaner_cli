@@ -3,6 +3,7 @@ import type { CategoryId, CategoryGroup, ScanSummary, ScanResult, SafetyLevel } 
 import { CATEGORIES } from '../types.js';
 import { runAllScans, runScans, getAllScanners } from '../scanners/index.js';
 import { formatSize, createScanProgress } from '../utils/index.js';
+import { groupScanResultsByVolume } from '../utils/paths.js';
 
 const SAFETY_ICONS: Record<SafetyLevel, string> = {
   safe: chalk.green('●'),
@@ -43,6 +44,9 @@ export async function scanCommand(options: ScanCommandOptions): Promise<ScanSumm
   progress?.finish();
 
   printScanResults(summary, options.verbose);
+
+  // Exibe espaço liberável por volume
+  displayCleanableSpaceByVolume(summary.results);
 
   return summary;
 }
@@ -92,6 +96,34 @@ function printScanResults(summary: ScanSummary, verbose = false): void {
   );
   console.log();
   console.log(chalk.dim('Safety: ') + `${SAFETY_ICONS.safe} safe  ${SAFETY_ICONS.moderate} moderate  ${SAFETY_ICONS.risky} risky (use --unsafe)`);
+  console.log();
+}
+
+/**
+ * Exibe o espaço que pode ser liberado agrupado por volume
+ */
+function displayCleanableSpaceByVolume(results: ScanResult[]): void {
+  const volumeMap = groupScanResultsByVolume(results);
+
+  if (volumeMap.size === 0) {
+    return;
+  }
+
+  // Ordena por tamanho (maior primeiro)
+  const volumes = Array.from(volumeMap.values()).sort((a, b) => b.totalSize - a.totalSize);
+
+  console.log();
+  console.log(chalk.bold.cyan('💾 Espaço Liberável por Volume'));
+  console.log(chalk.dim('─'.repeat(70)));
+
+  for (const volume of volumes) {
+    const sizeFormatted = formatSize(volume.totalSize);
+    console.log(
+      `  ${chalk.bold(volume.volumeName.padEnd(20))} ${chalk.green(sizeFormatted.padStart(12))} ${chalk.dim(`(${volume.itemCount} itens)`)}`
+    );
+  }
+
+  console.log(chalk.dim('─'.repeat(70)));
   console.log();
 }
 
