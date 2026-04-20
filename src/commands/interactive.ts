@@ -33,6 +33,9 @@ export async function interactiveCommand(options: InteractiveOptions = {}): Prom
   const summary = await runAllScans({
     parallel: true,
     concurrency: 4,
+    onScannerStart: (completed, _total, scanner) => {
+      scanProgress?.update(completed, `Scanning ${scanner.category.name}...`);
+    },
     onProgress: (completed, _total, scanner) => {
       scanProgress?.update(completed, `Scanning ${scanner.category.name}...`);
     },

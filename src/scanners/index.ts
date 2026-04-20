@@ -46,6 +46,7 @@ export function getAllScanners(): Scanner[] {
 export interface ParallelScanOptions extends ScannerOptions {
   parallel?: boolean;
   concurrency?: number;
+  onScannerStart?: (completed: number, total: number, scanner: Scanner) => void;
   onProgress?: (completed: number, total: number, scanner: Scanner, result: ScanResult) => void;
 }
 
@@ -85,6 +86,7 @@ export async function runAllScans(
 
   if (parallel) {
     const tasks = scanners.map((scanner) => async () => {
+      options?.onScannerStart?.(completed, total, scanner);
       const result = await scanner.scan(options);
       completed++;
       options?.onProgress?.(completed, total, scanner, result);
@@ -103,6 +105,7 @@ export async function runAllScans(
     const results: ScanResult[] = [];
 
     for (const scanner of scanners) {
+      options?.onScannerStart?.(completed, total, scanner);
       const result = await scanner.scan(options);
       results.push(result);
       completed++;
@@ -131,6 +134,7 @@ export async function runScans(
 
   if (parallel) {
     const tasks = scanners.map((scanner) => async () => {
+      options?.onScannerStart?.(completed, total, scanner);
       const result = await scanner.scan(options);
       completed++;
       options?.onProgress?.(completed, total, scanner, result);
@@ -149,6 +153,7 @@ export async function runScans(
     const results: ScanResult[] = [];
 
     for (const scanner of scanners) {
+      options?.onScannerStart?.(completed, total, scanner);
       const result = await scanner.scan(options);
       results.push(result);
       completed++;

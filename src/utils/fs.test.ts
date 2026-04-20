@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, writeFile, mkdir, rm } from 'fs/promises';
+import { mkdtemp, writeFile, mkdir, rm, symlink } from 'fs/promises';
 import { join } from 'path';
 import { tmpdir } from 'os';
 import { exists, getSize, getDirectorySize, getItems, getDirectoryItems } from './fs.js';
@@ -44,6 +44,15 @@ describe('fs utils', () => {
     it('should return 0 for non-existing path', async () => {
       expect(await getSize(join(testDir, 'nonexistent'))).toBe(0);
     });
+
+    it('should skip symbolic links', async () => {
+      const filePath = join(testDir, 'target.txt');
+      const linkPath = join(testDir, 'target-link.txt');
+      await writeFile(filePath, 'target content');
+      await symlink(filePath, linkPath);
+
+      expect(await getSize(linkPath)).toBe(0);
+    });
   });
 
   describe('getDirectorySize', () => {
@@ -72,6 +81,17 @@ describe('fs utils', () => {
 
     it('should return 0 for non-existing directory', async () => {
       expect(await getDirectorySize(join(testDir, 'nonexistent'))).toBe(0);
+    });
+
+    it('should handle recursive directory symlinks without hanging', async () => {
+      const loopA = join(testDir, 'loop-a');
+      const loopB = join(loopA, 'loop-b');
+      await mkdir(loopB, { recursive: true });
+      await writeFile(join(loopB, 'file.txt'), 'content');
+      await symlink(loopA, join(loopB, 'back-to-a'));
+
+      const size = await getDirectorySize(loopA, { timeoutMs: 1000 });
+      expect(size).toBeGreaterThan(0);
     });
   });
 

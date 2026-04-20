@@ -30,6 +30,9 @@ export async function scanCommand(options: ScanCommandOptions): Promise<ScanSumm
     verbose: options.verbose,
     parallel: true,
     concurrency: 4,
+    onScannerStart: (completed: number, _total: number, scanner: { category: { name: string } }) => {
+      progress?.update(completed, `Scanning ${scanner.category.name}...`);
+    },
     onProgress: (completed: number, _total: number, scanner: { category: { name: string } }) => {
       progress?.update(completed, `Scanning ${scanner.category.name}...`);
     },

@@ -22,7 +22,7 @@ export class DevCacheScanner extends BaseScanner {
     for (const dev of devPaths) {
       if (await exists(dev.path)) {
         try {
-          const size = await getSize(dev.path);
+          const size = await getSize(dev.path, { timeoutMs: 15000 });
           if (size > 0) {
             const stats = await stat(dev.path);
             items.push({
@@ -51,7 +51,7 @@ export class DevCacheScanner extends BaseScanner {
 
     if (await exists(PATHS.xcodeArchives)) {
       try {
-        const size = await getSize(PATHS.xcodeArchives);
+        const size = await getSize(PATHS.xcodeArchives, { timeoutMs: 15000 });
         if (size > 0) {
           const stats = await stat(PATHS.xcodeArchives);
           items.push({

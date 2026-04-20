@@ -36,6 +36,9 @@ export async function cleanCommand(options: CleanCommandOptions): Promise<CleanS
   const summary = await runAllScans({
     parallel: true,
     concurrency: 4,
+    onScannerStart: (completed, _total, scanner) => {
+      scanProgress?.update(completed, `Scanning ${scanner.category.name}...`);
+    },
     onProgress: (completed, _total, scanner) => {
       scanProgress?.update(completed, `Scanning ${scanner.category.name}...`);
     },

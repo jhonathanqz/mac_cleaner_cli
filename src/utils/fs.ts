@@ -1,6 +1,12 @@
-import { stat, readdir, rm, access } from 'fs/promises';
+import { lstat, readdir, rm, access, realpath } from 'fs/promises';
 import { join } from 'path';
 import type { CleanableItem } from '../types.js';
+
+interface SizeOptions {
+  timeoutMs?: number;
+  _deadline?: number;
+  _visited?: Set<string>;
+}
 
 export async function exists(path: string): Promise<boolean> {
   try {
@@ -11,14 +17,31 @@ export async function exists(path: string): Promise<boolean> {
   }
 }
 
-export async function getSize(path: string): Promise<number> {
+export async function getSize(path: string, options: SizeOptions = {}): Promise<number> {
+  const deadline =
+    options._deadline ?? (typeof options.timeoutMs === 'number' ? Date.now() + options.timeoutMs : undefined);
+
   try {
-    const stats = await stat(path);
+    if (deadline && Date.now() > deadline) {
+      return 0;
+    }
+
+    const stats = await lstat(path);
+
+    // Skip symlinks to avoid cycles and expensive traversals into linked trees.
+    if (stats.isSymbolicLink()) {
+      return 0;
+    }
+
     if (stats.isFile()) {
       return stats.size;
     }
     if (stats.isDirectory()) {
-      return await getDirectorySize(path);
+      return await getDirectorySize(path, {
+        ...options,
+        _deadline: deadline,
+        _visited: options._visited ?? new Set<string>(),
+      });
     }
     return 0;
   } catch {
@@ -26,20 +49,45 @@ export async function getSize(path: string): Promise<number> {
   }
 }
 
-export async function getDirectorySize(dirPath: string): Promise<number> {
+export async function getDirectorySize(dirPath: string, options: SizeOptions = {}): Promise<number> {
   let totalSize = 0;
+  const deadline =
+    options._deadline ?? (typeof options.timeoutMs === 'number' ? Date.now() + options.timeoutMs : undefined);
+  const visited = options._visited ?? new Set<string>();
 
   try {
+    if (deadline && Date.now() > deadline) {
+      return 0;
+    }
+
+    const canonicalPath = await realpath(dirPath).catch(() => dirPath);
+    if (visited.has(canonicalPath)) {
+      return 0;
+    }
+    visited.add(canonicalPath);
+
     const entries = await readdir(dirPath, { withFileTypes: true });
 
     for (const entry of entries) {
+      if (deadline && Date.now() > deadline) {
+        break;
+      }
+
       const fullPath = join(dirPath, entry.name);
       try {
+        if (entry.isSymbolicLink()) {
+          continue;
+        }
+
         if (entry.isFile()) {
-          const stats = await stat(fullPath);
+          const stats = await lstat(fullPath);
           totalSize += stats.size;
         } else if (entry.isDirectory()) {
-          totalSize += await getDirectorySize(fullPath);
+          totalSize += await getDirectorySize(fullPath, {
+            ...options,
+            _deadline: deadline,
+            _visited: visited,
+          });
         }
       } catch {
         continue;
@@ -74,14 +122,14 @@ export async function getItems(
         const fullPath = join(currentPath, entry.name);
 
         try {
-          const stats = await stat(fullPath);
+          const stats = await lstat(fullPath);
 
           if (minAge) {
             const daysOld = (Date.now() - stats.mtime.getTime()) / (1000 * 60 * 60 * 24);
             if (daysOld < minAge) continue;
           }
 
-          const size = entry.isDirectory() ? await getDirectorySize(fullPath) : stats.size;
+          const size = entry.isDirectory() ? await getDirectorySize(fullPath, { timeoutMs: 10000 }) : stats.size;
 
           if (minSize && size < minSize) continue;
 
@@ -119,8 +167,8 @@ export async function getDirectoryItems(dirPath: string): Promise<CleanableItem[
       const fullPath = join(dirPath, entry.name);
 
       try {
-        const stats = await stat(fullPath);
-        const size = entry.isDirectory() ? await getDirectorySize(fullPath) : stats.size;
+        const stats = await lstat(fullPath);
+        const size = entry.isDirectory() ? await getDirectorySize(fullPath, { timeoutMs: 10000 }) : stats.size;
 
         items.push({
           path: fullPath,
